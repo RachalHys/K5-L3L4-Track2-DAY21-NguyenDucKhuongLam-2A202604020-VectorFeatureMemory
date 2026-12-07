@@ -124,16 +124,21 @@ Năm lý do lựa chọn:
 
 Lượt race kiểm tải đọc, ghi và xoá; cô lập chi nhánh được kiểm riêng ở Phần C.
 
-## Phần E: memo kiến trúc cho hội đồng rủi ro (tối đa 1 trang)
+## Phần E: memo kiến trúc cho hội đồng rủi ro
 
-Lựa chọn (pgvector trong Postgres sẵn có / Qdrant tách riêng / kết hợp): _(điền)_
+**Lựa chọn.** Dùng pgvector trong Postgres sẵn có để dùng chung RLS, sao lưu và audit. Qdrant nhanh hơn trong cuộc đua Cohere, nhưng cần vận hành thêm một hệ thống và bắt buộc filter ở lớp ứng dụng.
 
-1. **Số đo** (p99, QPS tại recall ≥ 0,90, catch@1% ở cấu hình chọn, fill ở chi nhánh 1%): _(điền)_
-2. **Cô lập chi nhánh** (cơ chế, đường rò đã kiểm thử, rủi ro còn lại): _(điền)_
-3. **Dữ liệu nhạy cảm và quyền xoá** (dẫn đúng điều, khoản; cơ chế xoá theo `customer_id`; `erasure_lag_p99_s` so với thời hạn; VACUUM và optimizer; khi nào được giữ lại hồ sơ và vector nằm ở đâu): _(điền)_
-4. **Vận hành theo TT 09/2020** (cấp độ hệ thống, loại thông tin và mã hoá khi lưu, sao lưu và khôi phục, log, tài khoản dịch vụ; thêm một hệ thống thì phải làm thêm gì): _(điền)_
-5. **Rollback** (cách quay lại và thời gian): _(điền)_
-6. **Giới hạn của bằng chứng**: _(điền)_
+**Số đo.** Trên Cohere, HNSW ef=40 đạt **3.903 QPS**, recall **0,953**, p99 **3,51 ms** ở 8 client ([đo tải](../results/sweep.csv)). Trên PaySim, cùng thiết lập HNSW m=16, ef=40 ở lần build đầu có catch@1% **87,76%** ([đo gian lận](../results/fraud.csv)); RLS iterative đạt fill **1,00** ở chi nhánh ~1% ([lọc](../results/branch.csv)).
+
+**Cô lập.** Dùng role thường và ngữ cảnh chi nhánh trong từng giao dịch; áp dụng cách sửa pool, view, hàm và quyền bypass ở C4. Rủi ro còn lại là đặt sai chi nhánh từ ứng dụng hoặc lộ tài khoản quản trị.
+
+**Quyền xoá.** Vector còn liên kết tới khách hàng nên xử lý như dữ liệu cá nhân nhạy cảm, không coi là đã khử nhận dạng (Luật 91 Điều 2 khoản 1; NĐ 356 Điều 4 khoản 1 điểm k, khoản 2). Xoá theo khách hàng qua bảng lineage để bao quát mọi dòng; lượt tập Postgres có erasure lag p99 **1,201 s** ([kết quả](../results/churn-pg-hnsw-20261207-230904.json)). Quyền xoá và yêu cầu xoá an toàn theo Điều 4 khoản 1 điểm d, Điều 14 khoản 3 của [Luật 91](https://congbao.cdnchinhphu.vn/CongBaoCP/VanBan/2025/6/45578/57730-1-2025971-97291-2025-qh15.pdf). `VACUUM` chỉ thu hồi chỗ trống, optimizer dọn segment; vẫn phải quản lý bản sao và sao lưu để ngăn khôi phục trái phép. [NĐ 356 Điều 5 khoản 4](https://chinhphu.vn/?classid=1&docid=216387&orggroupid=2&pageid=27160) quy định phản hồi trong 2 ngày làm việc, thực hiện trong 20 ngày: nút thắt chính là xác minh và xử lý đủ các bản sao. Nếu có căn cứ giữ theo Điều 14 khoản 2, như trường hợp phòng, chống tội phạm ở Điều 19 khoản 1 điểm b, bản giữ và vector được cách ly khỏi bộ nhớ phục vụ, giới hạn truy cập, ghi căn cứ và thông báo theo Điều 14 khoản 5.
+
+**Vận hành.** Với giả định phục vụ 24/7, không chấp nhận ngừng ngoài kế hoạch và dưới 10 triệu khách, đề xuất cấp độ 3 theo Điều 5; từ 10 triệu khách áp dụng cấp độ 4. Vector thuộc thông tin cá nhân và được hạn chế tiếp cận, nên chọn mã hoá khi lưu theo Điều 4, 8. Theo [TT 09/2020](https://congbao.chinhphu.vn/van-ban/thong-tu-so-09-2020-tt-nhnn-32321/33063.htm): sao lưu trong 24 giờ, tách nơi lưu ngày làm việc kế tiếp, thử khôi phục hằng năm (Điều 22); log tập trung ít nhất 3 tháng, sao lưu 1 năm (Điều 26); tài khoản dịch vụ có người chịu trách nhiệm, quyền tối thiểu, quản trị có kiểm soát (Điều 28). Qdrant riêng cũng phải đáp ứng các việc này. Điều 25 đã bị bãi bỏ theo [TT 50/2024, Điều 22 khoản 6](https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2024/10/43225/52827-1-20241279-128050-2024-tt-nhnn.pdf#page=24).
+
+**Rollback.** Giữ bản index, model và ngưỡng chấm điểm cũ trên bản dự phòng; khi catch giảm thì chuyển lại bản đó. Trong lab, build thay index cũ; dựng lại HNSW PaySim m=16 đã đo mất khoảng **6,4 s**, chưa gồm chuyển đổi và kiểm tra.
+
+**Giới hạn.** PaySim là mô phỏng; Cohere là vector Wikipedia dùng làm proxy. 100K vector còn vừa RAM và closed loop có thể đánh giá thấp đuôi độ trễ của giao dịch đến độc lập.
 
 ## Ghi chú dùng AI
 
