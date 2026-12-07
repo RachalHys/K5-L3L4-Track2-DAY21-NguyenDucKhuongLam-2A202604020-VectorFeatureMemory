@@ -66,23 +66,49 @@ VectorChord build nhanh khoảng **5,1 lần** HNSW, nhưng ở điểm chọn, 
 
 ## Phần C: lọc theo chi nhánh và RLS
 
-Bảng Phần C (`results/branch.csv`):
+Mỗi ô là **fill / recall / p99 (ms)** của lần đo đầu; cột cuối đếm dòng của chi nhánh khác. Đã đo lại một lần để đối chiếu ([kết quả](../results/branch.csv)).
 
-| chi nhánh (tỉ lệ) | chế độ | fill | recall | p99 (ms) | `foreign_rows` | `plan` |
-|---|---|---:|---:|---:|---:|---|
-| _(điền)_ | _(điền)_ | _(điền)_ | _(điền)_ | _(điền)_ | _(điền)_ | _(điền)_ |
+| Chế độ | ~10% | ~1% | ~0,2% | Dòng lạ |
+|---|---|---|---|---:|
+| post-filter | 0,39 / 0,377 / 0,90 | 0,05 / 0,045 / 0,87 | 1,00 / 1,000 / 0,67 | 0 |
+| iterative-strict | 1,00 / 0,948 / 0,84 | 1,00 / 0,929 / 6,70 | 1,00 / 1,000 / 0,66 | 0 |
+| iterative-relaxed | 1,00 / 0,949 / 0,90 | 1,00 / 0,962 / 4,24 | 1,00 / 1,000 / 0,62 | 0 |
+| exact-btree | 1,00 / 1,000 / 5,93 | 1,00 / 1,000 / 1,59 | 1,00 / 1,000 / 0,67 | 0 |
+| rls | 0,39 / 0,377 / 1,56 | 0,05 / 0,045 / 1,55 | 1,00 / 1,000 / 1,67 | 0 |
+| rls-iterative | 1,00 / 0,948 / 2,07 | 1,00 / 0,929 / 7,88 | 1,00 / 1,000 / 1,83 | 0 |
+| qdrant | 1,00 / 0,997 / 2,46 | 1,00 / 1,000 / 2,12 | 1,00 / 1,000 / 1,66 | 0 |
 
-- **C1.** Fill kỳ vọng tính tay (`ef_search` × tỉ lệ chi nhánh) so với số đo, và vì sao kiểm thử "0 dòng lạ" chưa đủ: _(điền)_
-- **C2.** Đường planner chọn ở chi nhánh nhỏ nhất, chi phí exact-btree ở chi nhánh 10%, luật chọn đường theo kích thước chi nhánh: _(điền)_
-- **C3.** `iterative-strict` so với `iterative-relaxed`, và vì sao phải sắp xếp lại bên ngoài: _(điền)_
-- **C4.** Kết quả `leak` (`results/leak-*.json`):
+**C1.** Nếu HNSW lấy khoảng 40 ứng viên rồi lọc, fill kỳ vọng là 40 × tỷ lệ chi nhánh / 10: khoảng **0,391 / 0,042 / 0,008**. Hai chi nhánh lớn cho fill gần mức này; ở chi nhánh nhỏ nhất, planner chuyển sang btree nên fill đạt 1. Với chi nhánh 1%, màn hình thường thiếu gần hết 10 giao dịch cần xem. Cả post-filter lẫn RLS đều không có dòng lạ nhưng vẫn thiếu kết quả, nên kiểm tra cô lập phải đi cùng fill và recall.
 
-| phép thử | số dòng thấy | dòng chi nhánh khác | ý nghĩa |
+**C2.** Ở hai chi nhánh lớn, các chế độ ANN và RLS dùng HNSW; exact-btree dùng btree. Chi nhánh ~0,2% dùng **btree bitmap + sort**, tính chính xác nên recall bằng 1. Ở chi nhánh ~10%, exact-btree có p99 **5,93 ms**, cao hơn iterative-strict **0,84 ms**. Đề xuất dùng btree và exact cho chi nhánh nhỏ, iterative HNSW cho chi nhánh lớn; điểm chuyển chọn từ số đo theo quy mô chi nhánh.
+
+**C3.** Ở chi nhánh ~1%, relaxed đạt recall **0,962**, p99 **4,24 ms**, so với strict **0,929 / 6,70 ms**; lần đo lại vẫn cùng xu hướng. Strict giữ thứ tự trong khi quét; relaxed cho phép thứ tự tạm lệch để tìm tiếp linh hoạt hơn. Bản relaxed cần sắp xếp lại ở ngoài qua CTE `MATERIALIZED`; quên bước này có thể trả top-k sai thứ tự khoảng cách.
+
+**C4.** Tám phép thử đều đúng kỳ vọng, gồm cả các đường cố ý làm lộ dữ liệu ([kết quả rò rỉ](../results/leak-20261207-230230.json)).
+
+| Phép thử | Dòng thấy được | Dòng lạ | Ý nghĩa |
 |---|---:|---:|---|
-| _(điền)_ | _(điền)_ | _(điền)_ | _(điền)_ |
+| Analyst + ngữ cảnh trong giao dịch | 1.864 | 0 | Đúng chi nhánh |
+| Thiếu ngữ cảnh | 0 | 0 | Đóng quyền mặc định |
+| Pool giữ ngữ cảnh cũ | 17.605 | 17.605 | Lộ chi nhánh trước |
+| View theo quyền owner | 180.000 | 178.136 | Bỏ qua RLS |
+| View theo quyền người gọi | 1.864 | 0 | Giữ cô lập |
+| Hàm SECURITY DEFINER | 10 | 8 | Tìm trên toàn ngân hàng |
+| Hàm SECURITY INVOKER | 2 | 0 | Cô lập đúng, vẫn thiếu k |
+| Role ETL có BYPASSRLS | 180.000 | 178.136 | Quyền đặc biệt cần kiểm soát |
 
-  Cách sửa và kiểm thử CI cho từng đường lách trong bốn đường ở docs/GUIDE.md mục 2.4: _(điền)_
-- **C5.** Cơ chế bắt buộc filter `branch_id` cho Qdrant và cái giá của nó: _(điền)_
+Cách sửa và kịch bản CI đề xuất cho bốn đường lách:
+
+| Đường lách | Cách sửa | Kiểm tra tự động |
+|---|---|---|
+| Pool | Dùng `SET LOCAL` cho role và chi nhánh trong từng giao dịch | Dùng lại một connection cho A, B rồi yêu cầu thiếu ngữ cảnh; chỉ thấy đúng chi nhánh, lần cuối trả rỗng |
+| View | Dùng `security_invoker=true` | Truy vấn view bằng hai chi nhánh, kiểm không có dòng chéo |
+| Hàm definer | Dùng invoker, thu hồi quyền gọi hàm không an toàn | Analyst không gọi được hàm definer; hàm invoker không trả dòng lạ |
+| BYPASSRLS | Tách tài khoản ETL khỏi ứng dụng, giới hạn quyền | Quét role và quan hệ thành viên; chỉ danh sách ETL được duyệt có quyền bypass, ứng dụng không nhận được quyền đó |
+
+Ứng dụng phải dùng role thường; superuser vẫn bỏ qua RLS kể cả khi có `FORCE ROW LEVEL SECURITY`.
+
+**C5.** Qdrant dùng HNSW có lọc ở chi nhánh ~10%; hai chi nhánh nhỏ được quét chính xác qua payload index. Ngưỡng của lab tương đương khoảng **2.560 vector**, nên cùng nguyên tắc ưu tiên exact khi tập lọc nhỏ như C2. Để luôn có filter, dịch vụ truy vấn lấy chi nhánh từ phiên đăng nhập và tự gắn vào yêu cầu, từ chối khi thiếu ngữ cảnh; chỉ dịch vụ này được truy cập Qdrant. Đổi lại phải duy trì và kiểm thử thêm lớp kiểm soát đó.
 
 ## Phần D: cuộc đua giờ cao điểm
 
