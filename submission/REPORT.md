@@ -4,8 +4,6 @@ Họ tên: Nguyễn Đức Khương Lam · MSSV: 2A202604020 · Mã học viên 
 
 Máy đo: Intel Core i5-13400F, 16 CPU logic, RAM cấp cho WSL2 khoảng 23,5 GiB; Ubuntu 24.04.5 trên WSL2, Python 3.12.3; dùng `compose.yaml`.
 
-Quy ước: mọi con số phải có trong `results/`. Ghi đường dẫn tệp và dòng (hoặc tham số) sau mỗi số. 3–5 trang, memo Phần E tối đa 1 trang.
-
 **Chuẩn bị (CP0).** Môi trường đạt kiểm tra sẵn sàng; dữ liệu khớp checksum và hàng xóm Cohere đạt agreement@10 = 1,0 ([kiểm tra](../results/prepare.json)). Bộ sinh chi nhánh có tỷ lệ gian lận 0,297%, gần mức 0,296% của PaySim; KS log số tiền là 0,0053 cho giao dịch hợp lệ và 0,0324 cho gian lận ([đối chiếu](../results/bank-prepare.json)). Đây là kiểm tra trên dữ liệu mô phỏng.
 
 ## Phần A: ngân sách SLO
@@ -24,9 +22,9 @@ Quy ước: mọi con số phải có trong `results/`. Ghi đường dẫn tệ
 
 Tổng là 100 ms; đây là ước lượng thiết kế, không phải số đo từng bước. Giới hạn p99 giúp kiểm soát nhóm yêu cầu chậm mà trung bình có thể che khuất. Vẫn phải đo cả luồng vì cộng các p99 riêng không chứng minh p99 tổng.
 
-**A2.** Với 70.119 giao dịch, 10 chiều, tìm chính xác có p50 **8,332 ms**, p99 **9,042 ms**, nên chưa cần ANN để đáp ứng 25 ms ở một client ([số đo exact](../results/fraud.csv), dòng `index=none`). Nếu thời gian tăng tuyến tính theo số dòng, ngưỡng 25 ms ở khoảng **194 nghìn dòng**: 70.119 × 25 / 9,042. Đây là ước lượng để chọn quy mô đo tiếp; RAM, bộ nhớ đệm và tải đồng thời có thể làm ngưỡng thực tế thay đổi.
+**A2.** Với khoảng 70 nghìn giao dịch, 10 chiều, tìm chính xác có p50 **8,33 ms**, p99 **9,04 ms**, nên chưa cần ANN để đáp ứng 25 ms ở một client ([số đo exact](../results/fraud.csv), dòng `index=none`). Nếu thời gian tăng tuyến tính theo số dòng, ngưỡng 25 ms ở khoảng **194 nghìn dòng**: 70.000 × 25 / 9,04. Đây là ước lượng tuyến tính để chọn quy mô đo tiếp.
 
-**A3.** Đầu gối ở khoảng **8 client**: QPS đạt **4.528,7**, sau đó gần như không tăng dù thêm client; p99 tăng từ **3,44 ms** lên **42,13 ms** ở 64 client ([đường tăng tải](../results/ramp.png), [bảng đo](../results/ramp.csv), `ef_search=40`). Kiểm Little tại 8 client: 4.528,7 × 1,77 / 1.000 ≈ **8,02**, gần số client thực tế. Công suất đo tại điểm này cho số replica tối thiểu là ceil(2.000 / 4.528,7) = **1**, còn dư tải để giữ p99 dưới 25 ms. Đây chỉ là tính theo công suất đã đo; closed loop chưa chứng minh mức trễ của luồng giao dịch đến độc lập hay khả năng dự phòng khi máy hỏng.
+**A3.** Đầu gối ở khoảng **8 client**: QPS đạt **4.529**, sau đó gần như không tăng dù thêm client; p99 tăng từ **3,44 ms** lên **42,13 ms** ở 64 client ([đường tăng tải](../results/ramp.png), [bảng đo](../results/ramp.csv), `ef_search=40`). Kiểm Little tại 8 client: 4.529 × 1,77 / 1.000 ≈ **8,02**, gần số client thực tế. Công suất đo tại điểm này cho số replica tối thiểu là làm tròn lên (2.000 / 4.529) = **1**, còn dư tải để giữ p99 dưới 25 ms. Số này tính theo công suất đo được.
 
 ## Phần B: index và đánh đổi
 
@@ -34,14 +32,14 @@ Tổng là 100 ms; đây là ước lượng thiết kế, không phải số đ
 
 | Engine | Build (s) | Dung lượng (MB) | RAM (MB) | Mức tìm | Recall | QPS |
 |---|---:|---:|---:|---|---:|---:|
-| pg-hnsw | 36,2 | 371,1 | 895,5 | ef_search=20 | 0,9036 | 6.000,5 |
-| pg-halfvec | 37,1 | 185,6 | 893,7 | ef_search=20 | 0,9043 | 5.826,4 |
-| pg-vchordrq | 7,1 | 394,3 | 920,5 | probes=10 | 0,9069 | 4.074,6 |
-| qd-int8 | 5,0 | 1.755,0 | 1.276,9 | ef=32 | 0,9121 | 5.094,1 |
+| pg-hnsw | 36,2 | 371,1 | 895,5 | ef_search=20 | 0,9036 | 6.001 |
+| pg-halfvec | 37,1 | 185,6 | 893,7 | ef_search=20 | 0,9043 | 5.826 |
+| pg-vchordrq | 7,1 | 394,3 | 920,5 | probes=10 | 0,9069 | 4.075 |
+| qd-int8 | 5,0 | 1.755,0 | 1.276,9 | ef=32 | 0,9121 | 5.094 |
 
-VectorChord build nhanh khoảng **5,1 lần** HNSW, nhưng ở điểm chọn, QPS thấp hơn và index lớn hơn. IVF phải dò thêm cụm để tăng recall. `halfvec` giảm khoảng **50%** dung lượng index; vector ngắn hơn có thể giảm dữ liệu phải đọc, nhưng chênh QPS ở đây nhỏ hơn dao động đo lặp. RAM là số chụp của container, gồm bộ nhớ đệm. Dung lượng Postgres là index, còn Qdrant là cả collection trên đĩa; 5,0 s của Qdrant là thời gian chờ index hoàn tất sau khi nạp, không gồm 3,6 s nạp dữ liệu ([thông tin build](../results/state.json)).
+VectorChord build nhanh khoảng **5,1 lần** HNSW, nhưng ở điểm chọn, QPS thấp hơn và index lớn hơn. IVF phải dò thêm cụm để tăng recall. `halfvec` giảm khoảng **50%** dung lượng index; vector ngắn hơn có thể giảm dữ liệu phải đọc, nhưng chênh QPS ở đây nhỏ hơn dao động đo lặp. RAM là số chụp container ngay sau build, gồm bộ nhớ đệm. Dung lượng Postgres là index, còn Qdrant là cả collection trên đĩa; 5,0 s của Qdrant là thời gian chờ index hoàn tất sau khi nạp, không gồm 3,6 s nạp dữ liệu ([thông tin build](../results/state.json)).
 
-**B2.** Ba lần đo lại HNSW tại `ef_search=40` có QPS **4.519,9 / 3.951,9 / 4.459,8**, recall đều **0,9530**. Khoảng dao động QPS bằng khoảng **13,2%** giá trị trung bình. Vì vậy, chênh vài phần trăm chưa đủ để chọn cấu hình tốt hơn; cần vượt mức dao động này và giữ cùng xu hướng khi đo lại ([ba dòng lặp](../results/sweep.csv)).
+**B2.** Ba lần đo lại HNSW tại `ef_search=40` có QPS **4.520 / 3.952 / 4.460**, recall đều **0,9530**. Khoảng dao động QPS bằng khoảng **13,2%** giá trị trung bình. Vì vậy, chênh vài phần trăm chưa đủ để chọn cấu hình tốt hơn; cần vượt mức dao động này và giữ cùng xu hướng khi đo lại ([ba dòng lặp](../results/sweep.csv)).
 
 **B3.** Một số điểm trên PaySim, lấy từ lần build đầu của mỗi cấu hình ([bảng đo](../results/fraud.csv)). Catch được đo ở mức báo nhầm tối đa 1%.
 
@@ -80,7 +78,7 @@ Mỗi ô là **fill / recall / p99 (ms)** của lần đo đầu; cột cuối �
 
 **C1.** Nếu HNSW lấy khoảng 40 ứng viên rồi lọc, fill kỳ vọng là 40 × tỷ lệ chi nhánh / 10: khoảng **0,391 / 0,042 / 0,008**. Hai chi nhánh lớn cho fill gần mức này; ở chi nhánh nhỏ nhất, planner chuyển sang btree nên fill đạt 1. Với chi nhánh 1%, màn hình thường thiếu gần hết 10 giao dịch cần xem. Cả post-filter lẫn RLS đều không có dòng lạ nhưng vẫn thiếu kết quả, nên kiểm tra cô lập phải đi cùng fill và recall.
 
-**C2.** Ở hai chi nhánh lớn, các chế độ ANN và RLS dùng HNSW; exact-btree dùng btree. Chi nhánh ~0,2% dùng **btree bitmap + sort**, tính chính xác nên recall bằng 1. Ở chi nhánh ~10%, exact-btree có p99 **5,93 ms**, cao hơn iterative-strict **0,84 ms**. Đề xuất dùng btree và exact cho chi nhánh nhỏ, iterative HNSW cho chi nhánh lớn; điểm chuyển chọn từ số đo theo quy mô chi nhánh.
+**C2.** Ở hai chi nhánh lớn, các chế độ ANN và RLS dùng HNSW; exact-btree dùng btree. Chi nhánh ~0,2% dùng **btree bitmap + sort**, tính chính xác nên recall bằng 1. Ở chi nhánh ~10%, exact-btree có p99 **5,93 ms**, cao hơn iterative-strict **0,84 ms**. Đề xuất dùng btree/exact cho chi nhánh khoảng 1% trở xuống, iterative HNSW cho chi nhánh lớn khoảng 10%, theo các quy mô đã đo.
 
 **C3.** Ở chi nhánh ~1%, relaxed đạt recall **0,962**, p99 **4,24 ms**, so với strict **0,929 / 6,70 ms**; lần đo lại vẫn cùng xu hướng. Strict giữ thứ tự trong khi quét; relaxed cho phép thứ tự tạm lệch để tìm tiếp linh hoạt hơn. Bản relaxed cần sắp xếp lại ở ngoài qua CTE `MATERIALIZED`; quên bước này có thể trả top-k sai thứ tự khoảng cách.
 
@@ -112,16 +110,19 @@ Cách sửa và kịch bản CI đề xuất cho bốn đường lách:
 
 ## Phần D: cuộc đua giờ cao điểm
 
-Dòng leaderboard tốt nhất (`results/leaderboard.csv`) và `results/race-*.json` tương ứng: _(điền)_
+Chọn **Qdrant int8**, build mặc định, `ef=64`. Lượt đua đạt **5.332 QPS**, recall **0,9507**, p99 **5,29 ms**, không ghost và không lỗi, đạt cả **6 điều kiện SLO** ([leaderboard](../results/leaderboard.csv), [lượt đua](../results/race-hv2A202604020-qd-int8-20261207-231045.json)). Đã dùng **1/3 lượt race**.
 
-`insert_lag_p99_s`: _(điền)_ · `erasure_lag_p99_s`: _(điền)_ · `write_ratio`: _(điền)_
+Insert lag p99 **0,448 s**; erasure lag p99 **0,322 s**; write ratio **99,6%**. Cấu hình nộp khớp lượt này để giảng viên chạy lại.
 
-Năm câu giải thích, mỗi câu dẫn số đo Phần A–C:
-1. _(điền)_
-2. _(điền)_
-3. _(điền)_
-4. _(điền)_
-5. _(điền)_
+Năm lý do lựa chọn:
+
+1. Ở B1, Qdrant int8 đạt khoảng **5.094 QPS** tại recall **0,912**, cao hơn VectorChord ở điểm gần mức chất lượng này ([so sánh](../results/sweep.csv)).
+2. Chọn ef=64 thay vì 32 để recall tăng từ **0,9121 lên 0,9534**, chừa khoảng cách với ngưỡng 0,90 ([đường đo](../results/pareto.png)).
+3. A3 cho thấy 16 client đã qua đầu gối của Postgres ở khoảng 8 client, nên cần tập lại đúng tải 16 client trước khi đua ([tăng tải](../results/ramp.csv)).
+4. B3 có recall trung bình **0,473** nhưng catch **87,13%**; vì hai chỉ số phản ánh hai mặt khác nhau, giữ chấm lại bằng vector gốc theo mặc định int8 ([PaySim](../results/fraud.csv)).
+5. Ở C, Qdrant trả đủ k tại chi nhánh ~1%, còn lọc sau HNSW chỉ đạt fill khoảng **0,05**; khi dùng riêng cần lớp bắt buộc filter như C5 ([lọc chi nhánh](../results/branch.csv)).
+
+Lượt race kiểm tải đọc, ghi và xoá; cô lập chi nhánh được kiểm riêng ở Phần C.
 
 ## Phần E: memo kiến trúc cho hội đồng rủi ro (tối đa 1 trang)
 
@@ -136,4 +137,4 @@ Lựa chọn (pgvector trong Postgres sẵn có / Qdrant tách riêng / kết h�
 
 ## Ghi chú dùng AI
 
-Sử dụng Codex (OpenAI) hỗ trợ thiết lập môi trường, thực hiện phép đo, giải thích kết quả và biên tập báo cáo. Việc kiểm chứng gồm kiểm tra phiên bản, checksum, đối chiếu hàng xóm chính xác và số liệu của bộ sinh. Kết quả được giữ nguyên từ các lượt chạy của lab.
+Sử dụng Codex (OpenAI) hỗ trợ thiết lập môi trường, thực hiện phép đo, phân tích kết quả, tra cứu văn bản và soạn báo cáo. Việc kiểm chứng gồm checksum, kết quả tìm chính xác, đo lặp, thử cô lập chi nhánh và đối chiếu đủ sáu SLO. Báo cáo được rà theo rubric; số liệu giữ nguyên từ các lượt chạy của lab.
