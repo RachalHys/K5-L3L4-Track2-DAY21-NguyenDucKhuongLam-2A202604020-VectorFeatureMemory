@@ -6,22 +6,27 @@ Máy đo: Intel Core i5-13400F, 16 CPU logic, RAM cấp cho WSL2 khoảng 23,5 G
 
 Quy ước: mọi con số phải có trong `results/`. Ghi đường dẫn tệp và dòng (hoặc tham số) sau mỗi số. 3–5 trang, memo Phần E tối đa 1 trang.
 
-**Chuẩn bị dữ liệu (CP0).** Kiểm tra môi trường báo sẵn sàng. Cohere có 100.000 vector, 768 chiều; kết quả tìm chính xác khớp bộ hàng xóm công bố với agreement@10 = 1,0 ([kết quả chuẩn bị](../results/prepare.json)). PaySim được tải từ nguồn Hugging Face của đề; tập con 100.000 giao dịch và thống kê sinh lại đều khớp checksum. Bộ sinh tạo 200.000 giao dịch chi nhánh, có tỷ lệ gian lận 0,297% so với 0,296% của PaySim; KS của log số tiền là 0,0053 cho giao dịch hợp lệ và 0,0324 cho gian lận ([đối chiếu dữ liệu](../results/bank-prepare.json)). Các số này kiểm tra độ gần với dữ liệu mô phỏng, chưa chứng minh mức độ phù hợp với giao dịch ngân hàng thật.
+**Chuẩn bị (CP0).** Môi trường đạt kiểm tra sẵn sàng; dữ liệu khớp checksum và hàng xóm Cohere đạt agreement@10 = 1,0 ([kiểm tra](../results/prepare.json)). Bộ sinh chi nhánh có tỷ lệ gian lận 0,297%, gần mức 0,296% của PaySim; KS log số tiền là 0,0053 cho giao dịch hợp lệ và 0,0324 cho gian lận ([đối chiếu](../results/bank-prepare.json)). Đây là kiểm tra trên dữ liệu mô phỏng.
 
 ## Phần A: ngân sách SLO
 
-**A1.** Bảng chia ngân sách 100 ms:
+**A1.** Phân bổ dự kiến cho luồng phê duyệt:
 
-| Bước trong luồng phê duyệt | Ước lượng (ms) | Lý do |
+| Bước | Ngân sách (ms) | Lý do |
 |---|---:|---|
-| _(điền)_ | _(điền)_ | _(điền)_ |
-| Tra vector | ≤ 25 (p99) | _(điền)_ |
+| Mạng và tiếp nhận | 20 | Nhận yêu cầu, trả kết quả |
+| Kiểm tra quy tắc | 10 | Kiểm tra điều kiện giao dịch |
+| Lấy đặc trưng | 10 | Chuẩn bị đầu vào |
+| Tra vector | 25 | Tìm giao dịch tương tự |
+| Chấm điểm và quyết định | 20 | Tổng hợp tín hiệu gian lận |
+| Ghi nhận kết quả | 5 | Lưu dấu vết xử lý |
+| Dự phòng | 10 | Chừa cho biến động và chờ đợi |
 
-Vì sao SLO đặt trên p99 chứ không phải trung bình: _(điền)_
+Tổng là 100 ms; đây là ước lượng thiết kế, không phải số đo từng bước. Giới hạn p99 giúp kiểm soát nhóm yêu cầu chậm mà trung bình có thể che khuất. Vẫn phải đo cả luồng vì cộng các p99 riêng không chứng minh p99 tổng.
 
-**A2.** p50 và p99 của exact search trên PaySim (`results/fraud.csv`, dòng `index=none`): _(điền)_. Có cần ANN ở quy mô này không, và từ quy mô nào thì bắt buộc: _(điền)_
+**A2.** Với 70.119 giao dịch, 10 chiều, tìm chính xác có p50 **8,332 ms**, p99 **9,042 ms**, nên chưa cần ANN để đáp ứng 25 ms ở một client ([số đo exact](../results/fraud.csv), dòng `index=none`). Nếu thời gian tăng tuyến tính theo số dòng, ngưỡng 25 ms ở khoảng **194 nghìn dòng**: 70.119 × 25 / 9,042. Đây là ước lượng để chọn quy mô đo tiếp; RAM, bộ nhớ đệm và tải đồng thời có thể làm ngưỡng thực tế thay đổi.
 
-**A3.** Đầu gối trong `results/ramp.csv` và `results/ramp.png`: _(điền)_. Kiểm `L=X*R` so với `conc`: _(điền)_. Số replica cho 2 000 TPS giờ cao điểm, kèm cách tính: _(điền)_
+**A3.** Đầu gối ở khoảng **8 client**: QPS đạt **4.528,7**, sau đó gần như không tăng dù thêm client; p99 tăng từ **3,44 ms** lên **42,13 ms** ở 64 client ([đường tăng tải](../results/ramp.png), [bảng đo](../results/ramp.csv), `ef_search=40`). Kiểm Little tại 8 client: 4.528,7 × 1,77 / 1.000 ≈ **8,02**, gần số client thực tế. Công suất đo tại điểm này cho số replica tối thiểu là ceil(2.000 / 4.528,7) = **1**, còn dư tải để giữ p99 dưới 25 ms. Đây chỉ là tính theo công suất đã đo; closed loop chưa chứng minh mức trễ của luồng giao dịch đến độc lập hay khả năng dự phòng khi máy hỏng.
 
 ## Phần B: index và đánh đổi
 
@@ -92,4 +97,4 @@ Lựa chọn (pgvector trong Postgres sẵn có / Qdrant tách riêng / kết h�
 
 ## Ghi chú dùng AI
 
-Sử dụng Codex (OpenAI) hỗ trợ thiết lập môi trường, tải dữ liệu và rà soát kết quả chuẩn bị. Việc kiểm chứng gồm kiểm tra phiên bản, checksum, đối chiếu hàng xóm chính xác và số liệu của bộ sinh. Kết quả được giữ nguyên từ các lượt chạy của lab.
+Sử dụng Codex (OpenAI) hỗ trợ thiết lập môi trường, thực hiện phép đo, giải thích kết quả và biên tập báo cáo. Việc kiểm chứng gồm kiểm tra phiên bản, checksum, đối chiếu hàng xóm chính xác và số liệu của bộ sinh. Kết quả được giữ nguyên từ các lượt chạy của lab.
