@@ -1,10 +1,12 @@
 # Báo cáo Lab 21: tra giao dịch tương tự trong luồng phê duyệt thẻ
 
-Họ tên: _(điền)_ · MSSV: _(điền)_ · Mã học viên (`--team`): _(điền)_
+Họ tên: Nguyễn Đức Khương Lam · MSSV: 2A202604020 · Mã học viên (`--team`): hv2A202604020
 
-Máy đo: CPU _(điền)_, số lõi _(điền)_, RAM _(điền)_, hệ điều hành _(điền)_, compose dùng (`compose.yaml` hay thêm `compose.small.yaml`): _(điền)_
+Máy đo: Intel Core i5-13400F, 16 CPU logic, RAM cấp cho WSL2 khoảng 23,5 GiB; Ubuntu 24.04.5 trên WSL2, Python 3.12.3; dùng `compose.yaml`.
 
 Quy ước: mọi con số phải có trong `results/`. Ghi đường dẫn tệp và dòng (hoặc tham số) sau mỗi số. 3–5 trang, memo Phần E tối đa 1 trang.
+
+**Chuẩn bị dữ liệu (CP0).** Kiểm tra môi trường báo sẵn sàng. Cohere có 100.000 vector, 768 chiều; kết quả tìm chính xác khớp bộ hàng xóm công bố với agreement@10 = 1,0 ([kết quả chuẩn bị](../results/prepare.json)). PaySim được tải từ nguồn Hugging Face của đề; tập con 100.000 giao dịch và thống kê sinh lại đều khớp checksum. Bộ sinh tạo 200.000 giao dịch chi nhánh, có tỷ lệ gian lận 0,297% so với 0,296% của PaySim; KS của log số tiền là 0,0053 cho giao dịch hợp lệ và 0,0324 cho gian lận ([đối chiếu dữ liệu](../results/bank-prepare.json)). Các số này kiểm tra độ gần với dữ liệu mô phỏng, chưa chứng minh mức độ phù hợp với giao dịch ngân hàng thật.
 
 ## Phần A: ngân sách SLO
 
@@ -90,4 +92,4 @@ Lựa chọn (pgvector trong Postgres sẵn có / Qdrant tách riêng / kết h�
 
 ## Ghi chú dùng AI
 
-Công cụ đã dùng, dùng vào việc gì, phần nào bạn tự kiểm lại bằng số đo: _(điền)_
+Sử dụng Codex (OpenAI) hỗ trợ thiết lập môi trường, tải dữ liệu và rà soát kết quả chuẩn bị. Việc kiểm chứng gồm kiểm tra phiên bản, checksum, đối chiếu hàng xóm chính xác và số liệu của bộ sinh. Kết quả được giữ nguyên từ các lượt chạy của lab.
