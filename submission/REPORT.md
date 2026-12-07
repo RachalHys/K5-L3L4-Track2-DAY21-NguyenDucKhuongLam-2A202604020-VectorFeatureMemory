@@ -30,26 +30,39 @@ Tổng là 100 ms; đây là ước lượng thiết kế, không phải số đ
 
 ## Phần B: index và đánh đổi
 
-**B1.** Bảng cấu hình (ít nhất 3, tính cả `pg-hnsw`, có ít nhất 1 Postgres không phải HNSW float32 và 1 Qdrant có nén). Kèm `results/pareto.png`.
+**B1.** Các cấu hình dùng thiết lập build mặc định. Bảng lấy mức tìm rẻ nhất đạt recall ≥ 0,90, đo với 8 client ([số đo](../results/sweep.csv), [đường Pareto](../results/pareto.png)).
 
-| engine | `--opt` | build (s) | dung lượng (MB) | RAM (MB) | `--set` rẻ nhất đạt recall ≥ 0,90 | recall | QPS |
-|---|---|---:|---:|---:|---|---:|---:|
-| _(điền)_ | _(điền)_ | _(điền)_ | _(điền)_ | _(điền)_ | _(điền)_ | _(điền)_ | _(điền)_ |
+| Engine | Build (s) | Dung lượng (MB) | RAM (MB) | Mức tìm | Recall | QPS |
+|---|---:|---:|---:|---|---:|---:|
+| pg-hnsw | 36,2 | 371,1 | 895,5 | ef_search=20 | 0,9036 | 6.000,5 |
+| pg-halfvec | 37,1 | 185,6 | 893,7 | ef_search=20 | 0,9043 | 5.826,4 |
+| pg-vchordrq | 7,1 | 394,3 | 920,5 | probes=10 | 0,9069 | 4.074,6 |
+| qd-int8 | 5,0 | 1.755,0 | 1.276,9 | ef=32 | 0,9121 | 5.094,1 |
 
-VectorChord so với HNSW (thời gian build và cái giá phải trả): _(điền)_. `halfvec` giảm dung lượng bao nhiêu, và vì sao QPS có thể tăng: _(điền)_
+VectorChord build nhanh khoảng **5,1 lần** HNSW, nhưng ở điểm chọn, QPS thấp hơn và index lớn hơn. IVF phải dò thêm cụm để tăng recall. `halfvec` giảm khoảng **50%** dung lượng index; vector ngắn hơn có thể giảm dữ liệu phải đọc, nhưng chênh QPS ở đây nhỏ hơn dao động đo lặp. RAM là số chụp của container, gồm bộ nhớ đệm. Dung lượng Postgres là index, còn Qdrant là cả collection trên đĩa; 5,0 s của Qdrant là thời gian chờ index hoàn tất sau khi nạp, không gồm 3,6 s nạp dữ liệu ([thông tin build](../results/state.json)).
 
-**B2.** Ba lần chạy lại cùng một điểm (cấu hình: _(điền)_): QPS _(điền)_, recall _(điền)_. Khác biệt tối thiểu đáng tin giữa hai cấu hình: _(điền)_
+**B2.** Ba lần đo lại HNSW tại `ef_search=40` có QPS **4.519,9 / 3.951,9 / 4.459,8**, recall đều **0,9530**. Khoảng dao động QPS bằng khoảng **13,2%** giá trị trung bình. Vì vậy, chênh vài phần trăm chưa đủ để chọn cấu hình tốt hơn; cần vượt mức dao động này và giữ cùng xu hướng khi đo lại ([ba dòng lặp](../results/sweep.csv)).
 
-**B3.** Bảng PaySim (`results/fraud.csv`):
+**B3.** Một số điểm trên PaySim, lấy từ lần build đầu của mỗi cấu hình ([bảng đo](../results/fraud.csv)). Catch được đo ở mức báo nhầm tối đa 1%.
 
-| index | tham số | recall@k | fill | catch@1% | AUC | p99 (ms) |
+| Cấu hình | Mức tìm | Fill | Recall | Catch@1% | AUC | p99 (ms) |
 |---|---|---:|---:|---:|---:|---:|
-| _(điền)_ | _(điền)_ | _(điền)_ | _(điền)_ | _(điền)_ | _(điền)_ | _(điền)_ |
+| Exact | — | 1,00 | 1,000 | 89,15% | 0,980 | 9,04 |
+| HNSW m=16 | ef=5 | 0,50 | 0,466 | 86,48% | 0,959 | 0,46 |
+| HNSW m=16 | ef=40 | 1,00 | 0,965 | 87,76% | 0,976 | 0,57 |
+| HNSW m=16 | ef=100 | 1,00 | 0,978 | 88,49% | 0,979 | 0,69 |
+| HNSW m=4 | ef=5 | 0,50 | 0,436 | 85,06% | 0,950 | 0,46 |
+| HNSW m=4 | ef=40 | 1,00 | 0,835 | 87,12% | 0,975 | 0,49 |
+| IVFFlat lists=265 | probes=1 | 1,00 | 0,878 | 89,00% | 0,978 | 0,53 |
+| IVFFlat lists=265 | probes=4 | 1,00 | 0,998 | 89,13% | 0,980 | 0,95 |
 
-- **B3a.** Cấu hình có `fill` < 1, vì sao, có exception không, metric production nào phát hiện: _(điền)_
-- **B3b.** Mức giảm recall so với mức giảm catch@1% ở (i) `ef_search` nhỏ nhất và (ii) m=4, và cơ chế: _(điền)_
-- **B3c.** Exact so với ANN, và lập luận ở quy mô 100 triệu giao dịch: _(điền)_
-- **B3d.** Độ trôi theo tuần và liên hệ với luật độ tươi: _(điền)_
+**B3a.** Với `ef=5`, HNSW chỉ trả khoảng nửa số hàng xóm yêu cầu vì phạm vi tìm nhỏ hơn k=10. Truy vấn vẫn thành công, nên cần theo dõi fill và tỷ lệ truy vấn trả thiếu k, ngoài số lỗi.
+
+**B3b.** Qua ba lần build, HNSW m=16 ở ef=5 có recall trung bình **0,473**, catch **87,13%**; m=4 ở ef=40 có recall **0,855**, catch **87,90%**. So với exact, recall giảm lần lượt khoảng **52,7 và 14,5 điểm phần trăm**, nhưng catch chỉ giảm **2,02 và 1,25 điểm**. Hai cách giảm recall không làm catch giảm cùng tỷ lệ: những hàng xóm gần, có trọng số lớn và nhãn tương tự vẫn có thể giữ được điểm gian lận. Catch giữa các lần build dao động **86,24–88,67%** và **87,12–88,44%**, nên chênh trung bình giữa hai cấu hình nhỏ hơn dao động build. Cần theo dõi cả recall để kiểm chất lượng tìm kiếm và catch tại FPR cố định để kiểm hiệu quả nghiệp vụ.
+
+**B3c.** Exact đã đạt ngân sách ở quy mô hiện tại; ANN giảm thời gian tra để còn dư cho tải lớn hơn. Nếu tăng tuyến tính lên 100 triệu giao dịch, p99 exact ước khoảng **12,9 s** theo số đo A2, nên phải dùng ANN hoặc thu hẹp tập tìm kiếm.
+
+**B3d.** Tỷ lệ gian lận PaySim thay đổi theo tuần ([thống kê](../results/bank-prepare.json)). Bộ nhớ cũ có thể thiếu kiểu gian lận mới, khiến catch giảm dù recall vẫn cao. Cam kết đưa ca vừa xác nhận vào trong 2 s ở Phần D giúp hạn chế độ cũ này; vẫn cần theo dõi catch theo thời gian.
 
 ## Phần C: lọc theo chi nhánh và RLS
 
